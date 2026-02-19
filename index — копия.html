@@ -1,0 +1,993 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Countries vs Red Wall</title>
+  <style>
+    :root{
+      --bg:#07090d;
+      --panel:#0f1320cc;
+      --text:#e9eefc;
+      --muted:#9aa6c5;
+      --red:#ff2b2b;
+      --btn:#1b2340;
+      --btn2:#121a32;
+      --shadow: 0 12px 30px rgba(0,0,0,.55);
+      --card: rgba(20,24,40,.55);
+      --stroke: rgba(255,255,255,.12);
+    }
+    html,body{height:100%;margin:0;background:var(--bg);font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;}
+    #wrap{position:fixed;inset:0}
+    canvas{width:100%;height:100%;display:block}
+
+    .ui{
+      position:fixed;left:16px;top:16px;z-index:5;
+      background:var(--panel);backdrop-filter: blur(10px);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:14px;padding:12px 12px 10px;
+      color:var(--text);box-shadow:var(--shadow);
+      min-width: 280px;
+    }
+    .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+    .title{font-weight:800;margin:0 0 6px 0;font-size:14px;letter-spacing:.2px}
+    .hint{margin:6px 0 0 0;font-size:12px;color:var(--muted);line-height:1.35}
+    button{
+      border:1px solid rgba(255,255,255,.10);
+      background:linear-gradient(180deg,var(--btn),var(--btn2));
+      color:var(--text);padding:9px 12px;border-radius:12px;
+      cursor:pointer;font-weight:700;letter-spacing:.2px;
+    }
+    button:active{transform:translateY(1px)}
+    button[disabled]{opacity:.55;cursor:not-allowed}
+    .pill{
+      font-size:12px;color:var(--muted);
+      padding:6px 10px;border:1px solid rgba(255,255,255,.08);
+      border-radius:999px;background:rgba(0,0,0,.15);
+    }
+
+    /* Win overlay */
+    #winOverlay{
+      position:fixed;inset:0;display:none;z-index:10;
+      background:rgba(0,0,0,.82);
+      align-items:center;justify-content:center;text-align:center;
+    }
+    #winOverlay .card{
+      max-width:min(900px,92vw);
+      padding:26px 22px;border-radius:26px;
+      border:1px solid rgba(255,255,255,.12);
+      background:rgba(20,24,40,.55);backdrop-filter: blur(14px);
+      box-shadow:var(--shadow);
+      color:var(--text);
+    }
+    #winCountry{font-size: clamp(34px, 6vw, 86px); font-weight:900; margin:0; line-height:1.05}
+    #winWord{font-size: clamp(20px, 3vw, 40px); font-weight:900; margin:10px 0 0; color: #a9ffb7; letter-spacing: 2px}
+    #restartSmall{margin-top:16px; padding:10px 14px; border-radius:14px;}
+
+    /* Mode picker overlay */
+    #modeOverlay{
+      position:fixed;inset:0;z-index:12;
+      display:flex;align-items:center;justify-content:center;
+      background: radial-gradient(1200px 700px at 55% 40%, rgba(50,70,120,.18), rgba(0,0,0,.86));
+      color:var(--text);
+    }
+    .modeLayout{
+      width:min(1100px, 94vw);
+      display:grid;
+      grid-template-columns: 1.3fr 0.9fr;
+      gap:16px;
+      align-items:stretch;
+    }
+    .card{
+      border:1px solid var(--stroke);
+      background:var(--card);
+      backdrop-filter: blur(14px);
+      border-radius:22px;
+      box-shadow:var(--shadow);
+      overflow:hidden;
+    }
+    .cardHead{
+      padding:16px 16px 0 16px;
+      font-weight:900;
+      letter-spacing:.2px;
+      font-size:16px;
+    }
+    .cardBody{padding:14px 16px 16px 16px;color:var(--muted);font-size:12.5px;line-height:1.35}
+    .wheelWrap{
+      display:flex;align-items:center;justify-content:center;
+      padding:14px 10px 18px;
+      gap:16px;
+      flex-direction:column;
+    }
+    #wheelCanvas{
+      width:min(440px, 82vw);
+      height:auto;
+      aspect-ratio:1/1;
+      display:block;
+      border-radius:22px;
+      background:rgba(0,0,0,0.18);
+      border:1px solid rgba(255,255,255,0.08);
+    }
+    .wheelBtns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+    .bigBtn{padding:10px 14px;border-radius:14px;font-size:14px}
+    .selectedBadge{
+      display:inline-flex;gap:8px;align-items:center;
+      padding:8px 12px;border-radius:999px;
+      border:1px solid rgba(255,255,255,.10);
+      background:rgba(0,0,0,.18);
+      color:var(--text);
+      font-weight:800;
+    }
+    .modeList{padding:14px 14px 16px}
+    .modeItem{
+      display:flex;gap:10px;align-items:flex-start;
+      padding:12px 12px;
+      border-radius:16px;
+      border:1px solid rgba(255,255,255,.08);
+      background:rgba(0,0,0,.12);
+      cursor:pointer;
+      margin-bottom:10px;
+      transition: transform .08s ease, border-color .08s ease;
+    }
+    .modeItem:hover{transform: translateY(-1px); border-color: rgba(255,255,255,.18)}
+    .modeItem.active{border-color: rgba(169,255,183,.55); box-shadow: 0 0 0 2px rgba(169,255,183,.12) inset}
+    .modeNum{
+      width:26px;height:26px;border-radius:999px;
+      display:grid;place-items:center;
+      font-weight:900;
+      background:rgba(255,255,255,.08);
+      border:1px solid rgba(255,255,255,.10);
+      color:var(--text);
+      flex:0 0 auto;
+    }
+    .modeTitle{font-weight:900;color:var(--text);margin:0;font-size:13px}
+    .modeDesc{margin:3px 0 0 0;color:var(--muted);font-size:12px;line-height:1.3}
+    .tiny{font-size:11px;color:rgba(255,255,255,.55)}
+  </style>
+</head>
+<body>
+  <div id="wrap"><canvas id="c"></canvas></div>
+
+  <div class="ui">
+    <p class="title">🌍 Countries vs Red Wall</p>
+    <div class="row">
+      <button id="startBtn">Запустить</button>
+      <button id="stopBtn" disabled>Остановить</button>
+      <span class="pill" id="alivePill">В игре: —</span>
+      <span class="pill" id="outPill">Внизу: —</span>
+    </div>
+    <p class="hint">
+      Режим выбирается при входе: колесом фортуны или справа вручную.
+      <br><span class="tiny">Дыры крутятся. В 4 режиме шарики сталкиваются.</span>
+    </p>
+  </div>
+
+  <!-- Mode overlay -->
+  <div id="modeOverlay">
+    <div class="modeLayout">
+      <div class="card">
+        <div class="cardHead">🎡 Колесо фортуны — выбери режим</div>
+        <div class="wheelWrap">
+          <canvas id="wheelCanvas" width="560" height="560"></canvas>
+          <div class="selectedBadge">Режим: <span id="selectedModeName">—</span></div>
+          <div class="wheelBtns">
+            <button class="bigBtn" id="spinBtn">Крутить колесо</button>
+            <button class="bigBtn" id="playBtn">Начать игру</button>
+          </div>
+          <div class="cardBody" style="padding-top:0">
+            Можно крутить колесо для случайного режима или выбрать режим справа вручную.
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cardHead">➡️ Выбор справа (вручную)</div>
+        <div class="modeList" id="modeList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Win overlay -->
+  <div id="winOverlay">
+    <div class="card">
+      <h1 id="winCountry">—</h1>
+      <div id="winWord">WIN</div>
+      <button id="restartSmall">Сыграть ещё</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // ====== БАЗА ======
+  const BASE = {
+    ballRadius: 13,
+    maxSpeed: 155,
+    wallThickness: 10,
+
+    holeCenterDeg: 315,
+    wallRotateDegPerSec: 35,
+
+    gravity: 520,       // упавшие
+    innerGravity: 35,   // внутри арены (слегка вниз)
+
+    stackPadding: 14,
+    stackGap: 6,
+
+    fpsCap: 120,
+
+    bgBall: { enabled:true, scale: 1.25, alpha: 0.22 },
+
+    flagIconScale: 1.85,
+    flagBorder: 2,
+
+    speedCap: 280
+  };
+
+  // ====== 4 РЕЖИМА ======
+  const MODES = [
+    { id: 1, name: "Две дыры", desc: "2 отверстия. Без столкновений шариков.", holes: 2, holeAngleDeg: 9,  strongBounce:false, ballCollisions:false },
+    { id: 2, name: "Классика", desc: "1 обычная дыра. Без столкновений шариков.", holes: 1, holeAngleDeg: 9,  strongBounce:false, ballCollisions:false },
+    { id: 3, name: "Большая дыра + сильный отскок", desc: "1 большая дыра. Отскок от стены сильнее.", holes: 1, holeAngleDeg: 18, strongBounce:true,  ballCollisions:false },
+    { id: 4, name: "Сильный отскок + столкновения", desc: "Шарики отталкиваются друг от друга.", holes: 1, holeAngleDeg: 9,  strongBounce:true,  ballCollisions:true }
+  ];
+
+  // ====== СТРАНЫ (все, включая Азербайджан AZ) ======
+  const COUNTRY_LIST = [
+    ["Afghanistan","AF"],["Albania","AL"],["Algeria","DZ"],["Andorra","AD"],["Angola","AO"],
+    ["Antigua and Barbuda","AG"],["Argentina","AR"],["Armenia","AM"],["Australia","AU"],["Austria","AT"],
+    ["Azerbaijan","AZ"],["Bahamas","BS"],["Bahrain","BH"],["Bangladesh","BD"],["Barbados","BB"],
+    ["Belarus","BY"],["Belgium","BE"],["Belize","BZ"],["Benin","BJ"],["Bhutan","BT"],
+    ["Bolivia","BO"],["Bosnia and Herzegovina","BA"],["Botswana","BW"],["Brazil","BR"],["Brunei","BN"],
+    ["Bulgaria","BG"],["Burkina Faso","BF"],["Burundi","BI"],["Cabo Verde","CV"],["Cambodia","KH"],
+    ["Cameroon","CM"],["Canada","CA"],["Central African Republic","CF"],["Chad","TD"],["Chile","CL"],
+    ["China","CN"],["Colombia","CO"],["Comoros","KM"],["Congo (Republic)","CG"],["Costa Rica","CR"],
+    ["Côte d’Ivoire","CI"],["Croatia","HR"],["Cuba","CU"],["Cyprus","CY"],["Czechia","CZ"],
+    ["Democratic Republic of the Congo","CD"],["Denmark","DK"],["Djibouti","DJ"],["Dominica","DM"],["Dominican Republic","DO"],
+    ["Ecuador","EC"],["Egypt","EG"],["El Salvador","SV"],["Equatorial Guinea","GQ"],["Eritrea","ER"],
+    ["Estonia","EE"],["Eswatini","SZ"],["Ethiopia","ET"],["Fiji","FJ"],["Finland","FI"],
+    ["France","FR"],["Gabon","GA"],["Gambia","GM"],["Georgia","GE"],["Germany","DE"],
+    ["Ghana","GH"],["Greece","GR"],["Grenada","GD"],["Guatemala","GT"],["Guinea","GN"],
+    ["Guinea-Bissau","GW"],["Guyana","GY"],["Haiti","HT"],["Honduras","HN"],["Hungary","HU"],
+    ["Iceland","IS"],["India","IN"],["Indonesia","ID"],["Iran","IR"],["Iraq","IQ"],
+    ["Ireland","IE"],["Israel","IL"],["Italy","IT"],["Jamaica","JM"],["Japan","JP"],
+    ["Jordan","JO"],["Kazakhstan","KZ"],["Kenya","KE"],["Kiribati","KI"],["Kuwait","KW"],
+    ["Kyrgyzstan","KG"],["Laos","LA"],["Latvia","LV"],["Lebanon","LB"],["Lesotho","LS"],
+    ["Liberia","LR"],["Libya","LY"],["Liechtenstein","LI"],["Lithuania","LT"],["Luxembourg","LU"],
+    ["Madagascar","MG"],["Malawi","MW"],["Malaysia","MY"],["Maldives","MV"],["Mali","ML"],
+    ["Malta","MT"],["Marshall Islands","MH"],["Mauritania","MR"],["Mauritius","MU"],["Mexico","MX"],
+    ["Micronesia","FM"],["Moldova","MD"],["Monaco","MC"],["Mongolia","MN"],["Montenegro","ME"],
+    ["Morocco","MA"],["Mozambique","MZ"],["Myanmar","MM"],["Namibia","NA"],["Nauru","NR"],
+    ["Nepal","NP"],["Netherlands","NL"],["New Zealand","NZ"],["Nicaragua","NI"],["Niger","NE"],
+    ["Nigeria","NG"],["North Korea","KP"],["North Macedonia","MK"],["Norway","NO"],["Oman","OM"],
+    ["Pakistan","PK"],["Palau","PW"],["Panama","PA"],["Papua New Guinea","PG"],["Paraguay","PY"],
+    ["Peru","PE"],["Philippines","PH"],["Poland","PL"],["Portugal","PT"],["Qatar","QA"],
+    ["Romania","RO"],["Russia","RU"],["Rwanda","RW"],["Saint Kitts and Nevis","KN"],["Saint Lucia","LC"],
+    ["Saint Vincent and the Grenadines","VC"],["Samoa","WS"],["San Marino","SM"],["Sao Tome and Principe","ST"],["Saudi Arabia","SA"],
+    ["Senegal","SN"],["Serbia","RS"],["Seychelles","SC"],["Sierra Leone","SL"],["Singapore","SG"],
+    ["Slovakia","SK"],["Slovenia","SI"],["Solomon Islands","SB"],["Somalia","SO"],["South Africa","ZA"],
+    ["South Korea","KR"],["South Sudan","SS"],["Spain","ES"],["Sri Lanka","LK"],["Sudan","SD"],
+    ["Suriname","SR"],["Sweden","SE"],["Switzerland","CH"],["Syria","SY"],["Tajikistan","TJ"],
+    ["Tanzania","TZ"],["Thailand","TH"],["Timor-Leste","TL"],["Togo","TG"],["Tonga","TO"],
+    ["Trinidad and Tobago","TT"],["Tunisia","TN"],["Turkey","TR"],["Turkmenistan","TM"],["Tuvalu","TV"],
+    ["Uganda","UG"],["Ukraine","UA"],["United Arab Emirates","AE"],["United Kingdom","GB"],["United States","US"],
+    ["Uruguay","UY"],["Uzbekistan","UZ"],["Vanuatu","VU"],["Vatican City","VA"],["Venezuela","VE"],
+    ["Vietnam","VN"],["Yemen","YE"],["Zambia","ZM"],["Zimbabwe","ZW"]
+  ];
+
+  // ====== PNG FLAGS ======
+  const FLAG_CACHE = new Map();
+  function getFlagImg(iso2){
+    const key = iso2.toLowerCase();
+    if(FLAG_CACHE.has(key)) return FLAG_CACHE.get(key);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.src = `https://flagcdn.com/w80/${key}.png`;
+    FLAG_CACHE.set(key, img);
+    return img;
+  }
+
+  // ====== DOM ======
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const startBtn = document.getElementById('startBtn');
+  const stopBtn  = document.getElementById('stopBtn');
+  const alivePill = document.getElementById('alivePill');
+  const outPill   = document.getElementById('outPill');
+
+  const winOverlay = document.getElementById('winOverlay');
+  const winCountry = document.getElementById('winCountry');
+  const restartSmall = document.getElementById('restartSmall');
+
+  const modeOverlay = document.getElementById('modeOverlay');
+  const modeList = document.getElementById('modeList');
+  const selectedModeName = document.getElementById('selectedModeName');
+  const spinBtn = document.getElementById('spinBtn');
+  const playBtn = document.getElementById('playBtn');
+
+  const wheelCanvas = document.getElementById('wheelCanvas');
+  const wctx = wheelCanvas.getContext('2d');
+
+  // ====== RESIZE ======
+  const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  let W=0,H=0;
+  function resize(){
+    W = Math.floor(window.innerWidth);
+    H = Math.floor(window.innerHeight);
+    canvas.width = Math.floor(W*dpr);
+    canvas.height = Math.floor(H*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+
+  // ====== UTILS ======
+  const rand=(a,b)=>Math.random()*(b-a)+a;
+  function degToRad(d){ return d*Math.PI/180; }
+  function normAngleRad(a){
+    a = a % (Math.PI*2);
+    if(a < 0) a += Math.PI*2;
+    return a;
+  }
+  function angleInHole(thetaRad, holeCenterRad, holeHalfWidthRad){
+    const a = normAngleRad(thetaRad);
+    const c = normAngleRad(holeCenterRad);
+    let diff = Math.abs(a-c);
+    diff = Math.min(diff, Math.PI*2 - diff);
+    return diff <= holeHalfWidthRad;
+  }
+  function randomPointInCircle(cx,cy,R){
+    const t = Math.random()*Math.PI*2;
+    const u = Math.random()+Math.random();
+    const r = (u>1?2-u:u)*R;
+    return {x:cx+r*Math.cos(t), y:cy+r*Math.sin(t)};
+  }
+
+  // ====== MODE ======
+  let currentMode = MODES[1]; // classic default
+  function setMode(modeId){
+    currentMode = MODES.find(m=>m.id===modeId) || MODES[1];
+    selectedModeName.textContent = `${currentMode.id}. ${currentMode.name}`;
+    [...modeList.querySelectorAll('.modeItem')].forEach(el=>{
+      el.classList.toggle('active', Number(el.dataset.id)===currentMode.id);
+    });
+    arena.holeHalfWidthRad = degToRad(currentMode.holeAngleDeg);
+  }
+
+  // ====== ARENA ======
+  let arena = {
+    cx: 0, cy: 0, R: 0,
+    holeCenterRad: degToRad(BASE.holeCenterDeg),
+    holeHalfWidthRad: degToRad(currentMode.holeAngleDeg)
+  };
+  function recomputeArena(){
+    const topPadding = 90;
+    arena.cx = W/2;
+    arena.cy = (H/2) - 40;
+    arena.R = Math.min(W, H - topPadding) * 0.36;
+  }
+
+  // ====== FIXED WHEEL ======
+  let wheelAngle = 0;
+  let spinning = false;
+
+  function drawWheel(){
+    const cw = wheelCanvas.width;
+    const ch = wheelCanvas.height;
+    const cx = cw/2, cy = ch/2;
+    const R = Math.min(cw,ch)*0.40;
+
+    wctx.clearRect(0,0,cw,ch);
+
+    // background
+    const bg = wctx.createRadialGradient(cx,cy,12,cx,cy,R*2.2);
+    bg.addColorStop(0, "rgba(40,55,95,0.25)");
+    bg.addColorStop(1, "rgba(0,0,0,0.70)");
+    wctx.fillStyle = bg;
+    wctx.fillRect(0,0,cw,ch);
+
+    wctx.save();
+    wctx.translate(cx,cy);
+
+    const n = MODES.length;
+    const seg = (Math.PI*2)/n;
+
+    for(let i=0;i<n;i++){
+      const a0 = wheelAngle + i*seg;
+      const a1 = wheelAngle + (i+1)*seg;
+
+      // segment fill
+      wctx.beginPath();
+      wctx.moveTo(0,0);
+      wctx.arc(0,0,R,a0,a1);
+      wctx.closePath();
+      wctx.fillStyle = `rgba(255,255,255,${i%2?0.10:0.06})`;
+      wctx.fill();
+
+      wctx.strokeStyle = "rgba(255,255,255,0.12)";
+      wctx.lineWidth = 2;
+      wctx.stroke();
+
+      const mid = (a0+a1)/2;
+
+      // number (near edge) horizontal
+      wctx.save();
+      wctx.rotate(mid);
+      wctx.translate(R*0.68, 0);
+      wctx.rotate(-mid);
+      wctx.textAlign = "center";
+      wctx.textBaseline = "middle";
+      wctx.fillStyle = "rgba(233,238,252,0.95)";
+      wctx.font = "900 22px system-ui";
+      wctx.fillText(String(MODES[i].id), 0, -10);
+      wctx.restore();
+
+      // name (near center) horizontal
+      wctx.save();
+      wctx.rotate(mid);
+      wctx.translate(R*0.38, 0);
+      wctx.rotate(-mid);
+      wctx.textAlign = "center";
+      wctx.textBaseline = "middle";
+      wctx.fillStyle = "rgba(154,166,197,0.98)";
+      wctx.font = "800 15px system-ui";
+      wctx.fillText(MODES[i].name, 0, 0);
+      wctx.restore();
+    }
+
+    // ring
+    wctx.beginPath();
+    wctx.arc(0,0,R+10,0,Math.PI*2);
+    wctx.strokeStyle = "rgba(255,255,255,0.12)";
+    wctx.lineWidth = 10;
+    wctx.stroke();
+
+    // hub
+    wctx.beginPath();
+    wctx.arc(0,0,R*0.10,0,Math.PI*2);
+    wctx.fillStyle = "rgba(0,0,0,0.25)";
+    wctx.fill();
+    wctx.strokeStyle = "rgba(255,255,255,0.12)";
+    wctx.lineWidth = 2;
+    wctx.stroke();
+
+    wctx.restore();
+
+    // pointer
+    wctx.save();
+    wctx.translate(cx, cy - R - 18);
+    wctx.beginPath();
+    wctx.moveTo(0,0);
+    wctx.lineTo(-18,32);
+    wctx.lineTo(18,32);
+    wctx.closePath();
+    wctx.fillStyle = "rgba(255,43,43,0.95)";
+    wctx.fill();
+    wctx.restore();
+  }
+
+  function pickModeByWheel(){
+    const n = MODES.length;
+    const seg = (Math.PI*2)/n;
+    const pointer = -Math.PI/2; // top
+
+    const rel = normAngleRad(pointer - wheelAngle);
+    const idx = Math.floor(rel / seg);
+    const mode = MODES[idx] || MODES[0];
+    setMode(mode.id);
+  }
+
+  function spinWheel(){
+    if(spinning) return;
+    spinning = true;
+
+    const start = wheelAngle;
+    const spins = rand(4.5, 7.5) * Math.PI*2;
+    const extra = rand(0, Math.PI*2);
+    const target = start + spins + extra;
+
+    const duration = 1400 + Math.floor(rand(0, 700));
+    const t0 = performance.now();
+
+    function easeOutCubic(t){ return 1 - Math.pow(1-t, 3); }
+
+    function anim(now){
+      const t = Math.min(1, (now - t0)/duration);
+      wheelAngle = normAngleRad(start + (target-start)*easeOutCubic(t));
+      drawWheel();
+      if(t < 1){
+        requestAnimationFrame(anim);
+      } else {
+        spinning = false;
+        pickModeByWheel();
+      }
+    }
+    requestAnimationFrame(anim);
+  }
+
+  // ====== GAME STATE ======
+  let running=false, lastT=0, rafId=null;
+  let balls=[], fallen=[];
+  let winnerShown=false;
+  let lastWinner = null; // { iso2 }
+
+  // ====== HOLES ======
+  function getHoleCentersRad(){
+    const centers = [arena.holeCenterRad];
+    if(currentMode.holes === 2){
+      centers.push(normAngleRad(arena.holeCenterRad + Math.PI));
+    }
+    return centers;
+  }
+  function isInAnyHole(theta, centers, half){
+    for(const c of centers){
+      if(angleInHole(theta, c, half)) return true;
+    }
+    return false;
+  }
+
+  // ====== STACK ======
+  function updatePills(){
+    const aliveCount = balls.filter(b=>b.state==="alive").length;
+    alivePill.textContent = `В игре: ${aliveCount}`;
+    outPill.textContent = `Внизу: ${fallen.length}`;
+  }
+  function layoutStackTargets(){
+    const r = BASE.ballRadius, gap = BASE.stackGap;
+    const baseY = H - BASE.stackPadding - r;
+    const maxPerRow = Math.max(1, Math.floor((W - 20) / (2*r + gap)));
+    for(let i=0;i<fallen.length;i++){
+      const row = Math.floor(i / maxPerRow);
+      const col = i % maxPerRow;
+      fallen[i].tx = 10 + r + col*(2*r + gap);
+      fallen[i].ty = baseY - row*(2*r + gap);
+    }
+  }
+
+  // ====== CREATE BALLS ======
+  function makeBalls(){
+    winnerShown=false;
+    winOverlay.style.display="none";
+    balls=[]; fallen=[];
+    const r = BASE.ballRadius;
+
+    for(const [name, iso2] of COUNTRY_LIST){
+      let p;
+      for(let tries=0; tries<90; tries++){
+        p = randomPointInCircle(arena.cx, arena.cy, arena.R - r - BASE.wallThickness);
+        const ang = Math.atan2(p.y-arena.cy, p.x-arena.cx);
+        if(!isInAnyHole(ang, getHoleCentersRad(), arena.holeHalfWidthRad + degToRad(10))) break;
+      }
+      const sp = rand(0.70,1.00)*BASE.maxSpeed;
+      const a = rand(0,Math.PI*2);
+      balls.push({
+        name, iso2,
+        img: getFlagImg(iso2),
+        x:p.x, y:p.y,
+        vx:Math.cos(a)*sp, vy:Math.sin(a)*sp,
+        r,
+        state:"alive", // alive | falling | stacked
+        tx:0, ty:0
+      });
+    }
+    updatePills();
+  }
+
+  // ====== ELIMINATION / WIN ======
+  function eliminate(ball){
+    ball.state="falling";
+    ball.vx *= 0.15;
+    ball.vy = Math.max(ball.vy, 0);
+  }
+  function checkWinner(){
+    if(winnerShown) return;
+    const alive = balls.filter(b=>b.state==="alive");
+    if(alive.length===1){
+      winnerShown=true;
+      const w = alive[0];
+      lastWinner = { iso2: w.iso2 };
+      winCountry.textContent = `${w.name}`;
+      winOverlay.style.display="flex";
+      stop();
+    }
+  }
+
+  // ====== PHYSICS ======
+  function clampSpeed(b){
+    const sp = Math.hypot(b.vx,b.vy) || 1;
+    if(sp > BASE.speedCap){
+      const k = BASE.speedCap / sp;
+      b.vx *= k; b.vy *= k;
+    }
+  }
+
+  function reflectOnWall(ball){
+    const dx = ball.x - arena.cx;
+    const dy = ball.y - arena.cy;
+    const dist = Math.hypot(dx, dy) || 1;
+    const ang = Math.atan2(dy, dx);
+
+    const centers = getHoleCentersRad();
+
+    if(isInAnyHole(ang, centers, arena.holeHalfWidthRad)){
+      const boundary = arena.R - BASE.wallThickness - ball.r;
+      if(dist >= boundary) eliminate(ball);
+      return;
+    }
+
+    const boundary = arena.R - BASE.wallThickness - ball.r;
+    if(dist > boundary){
+      const nx = dx / dist, ny = dy / dist;
+      ball.x = arena.cx + nx * boundary;
+      ball.y = arena.cy + ny * boundary;
+
+      const dot = ball.vx*nx + ball.vy*ny;
+      ball.vx = ball.vx - 2*dot*nx;
+      ball.vy = ball.vy - 2*dot*ny;
+
+      if(currentMode.strongBounce){
+        ball.vx *= 1.12;
+        ball.vy *= 1.12;
+        clampSpeed(ball);
+      }
+    }
+  }
+
+  function resolveBallCollisions(){
+    const alive = balls.filter(b=>b.state==="alive");
+    const iconR = BASE.ballRadius * BASE.flagIconScale;
+    const minDist = iconR * 2 * 0.98;
+    const minDist2 = minDist * minDist;
+
+    for(let i=0;i<alive.length;i++){
+      const a = alive[i];
+      for(let j=i+1;j<alive.length;j++){
+        const b = alive[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d2 = dx*dx + dy*dy;
+
+        if(d2 > 0 && d2 < minDist2){
+          const d = Math.sqrt(d2);
+          const nx = dx / d;
+          const ny = dy / d;
+
+          const overlap = (minDist - d);
+          a.x -= nx * overlap * 0.5;
+          a.y -= ny * overlap * 0.5;
+          b.x += nx * overlap * 0.5;
+          b.y += ny * overlap * 0.5;
+
+          const va = a.vx*nx + a.vy*ny;
+          const vb = b.vx*nx + b.vy*ny;
+          const diff = vb - va;
+
+          a.vx += diff * nx;
+          a.vy += diff * ny;
+          b.vx -= diff * nx;
+          b.vy -= diff * ny;
+
+          if(currentMode.strongBounce){
+            a.vx *= 1.02; a.vy *= 1.02;
+            b.vx *= 1.02; b.vy *= 1.02;
+          }
+          clampSpeed(a); clampSpeed(b);
+        }
+      }
+    }
+  }
+
+  function step(dt){
+    // rotate hole(s)
+    arena.holeCenterRad = normAngleRad(
+      arena.holeCenterRad + degToRad(BASE.wallRotateDegPerSec) * dt
+    );
+
+    for(const b of balls){
+      if(b.state==="alive"){
+        b.vy += BASE.innerGravity * dt;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        reflectOnWall(b);
+
+      } else if(b.state==="falling"){
+        b.vy += BASE.gravity * dt;
+        b.y += b.vy * dt;
+        b.x += b.vx * dt;
+
+        const floorY = H - BASE.stackPadding - b.r;
+        if(b.y >= floorY){
+          b.y = floorY;
+          b.vx = 0; b.vy = 0;
+          b.state = "stacked";
+          fallen.push(b);
+          layoutStackTargets();
+          updatePills();
+        }
+
+      } else if(b.state==="stacked"){
+        const k=16;
+        b.x += (b.tx - b.x)*Math.min(1,k*dt);
+        b.y += (b.ty - b.y)*Math.min(1,k*dt);
+      }
+    }
+
+    if(currentMode.ballCollisions){
+      resolveBallCollisions();
+    }
+
+    updatePills();
+    checkWinner();
+  }
+
+  // ====== DRAWING ======
+  function drawFlagCircle(img, x, y, radius, alpha=1){
+    const border = BASE.flagBorder;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    ctx.shadowColor = "rgba(0,0,0,0.55)";
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 4;
+
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI*2);
+    ctx.closePath();
+    ctx.clip();
+
+    if(!img.complete || img.naturalWidth === 0){
+      ctx.fillStyle = "rgba(255,255,255,0.10)";
+      ctx.fillRect(x-radius, y-radius, radius*2, radius*2);
+    } else {
+      const iw = img.naturalWidth, ih = img.naturalHeight;
+      const scale = Math.max((radius*2)/iw, (radius*2)/ih);
+      const dw = iw*scale, dh = ih*scale;
+      ctx.drawImage(img, x - dw/2, y - dh/2, dw, dh);
+    }
+
+    ctx.restore();
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = border;
+    ctx.strokeStyle = "rgba(255,255,255,0.85)";
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI*2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawBackground(){
+    const g = ctx.createRadialGradient(W*0.55, H*0.35, 10, W*0.55, H*0.35, Math.max(W,H));
+    g.addColorStop(0, "#0c1020");
+    g.addColorStop(1, "#05070b");
+    ctx.fillStyle = g;
+    ctx.fillRect(0,0,W,H);
+
+    if(BASE.bgBall.enabled){
+      const R = arena.R * BASE.bgBall.scale;
+      const cx = arena.cx, cy = arena.cy;
+
+      ctx.save();
+      ctx.globalAlpha = BASE.bgBall.alpha;
+
+      const pg = ctx.createRadialGradient(cx - R*0.25, cy - R*0.35, R*0.08, cx, cy, R);
+      pg.addColorStop(0, "rgba(210,235,255,0.70)");
+      pg.addColorStop(0.22, "rgba(90,120,160,0.25)");
+      pg.addColorStop(1, "rgba(10,14,24,0.85)");
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI*2);
+      ctx.fillStyle = pg;
+      ctx.fill();
+
+      if(lastWinner){
+        const img = getFlagImg(lastWinner.iso2);
+        drawFlagCircle(img, cx, cy, Math.max(110, Math.floor(R*0.32)), 0.35);
+      }
+
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function drawCircleMinusHoles(cx,cy,R,centers,half){
+    const holes = centers.map(c=>{
+      let a1 = normAngleRad(c - half);
+      let a2 = normAngleRad(c + half);
+      return {a1,a2};
+    });
+
+    function insideHole(a){
+      for(const h of holes){
+        if(h.a1 <= h.a2){
+          if(a >= h.a1 && a <= h.a2) return true;
+        } else {
+          if(a >= h.a1 || a <= h.a2) return true;
+        }
+      }
+      return false;
+    }
+
+    const step = degToRad(2);
+    let drawing = false;
+    ctx.beginPath();
+
+    for(let a=0; a<=Math.PI*2+step; a+=step){
+      const ang = normAngleRad(a);
+      const ok = !insideHole(ang);
+      const x = cx + R*Math.cos(ang);
+      const y = cy + R*Math.sin(ang);
+
+      if(ok && !drawing){
+        ctx.moveTo(x,y);
+        drawing = true;
+      } else if(ok && drawing){
+        ctx.lineTo(x,y);
+      } else if(!ok && drawing){
+        drawing = false;
+      }
+    }
+    ctx.stroke();
+  }
+
+  function drawWall(){
+    const cx=arena.cx, cy=arena.cy, R=arena.R;
+    const half = arena.holeHalfWidthRad;
+    const centers = getHoleCentersRad();
+
+    ctx.lineCap = "round";
+
+    // glow
+    ctx.lineWidth = BASE.wallThickness + 6;
+    ctx.strokeStyle = "rgba(255,43,43,0.25)";
+    drawCircleMinusHoles(cx,cy,R,centers,half);
+
+    // main
+    ctx.lineWidth = BASE.wallThickness;
+    ctx.strokeStyle = "#ff2b2b";
+    drawCircleMinusHoles(cx,cy,R,centers,half);
+
+    // hole dark arcs
+    for(const c of centers){
+      const a1 = c - half;
+      const a2 = c + half;
+      ctx.strokeStyle = "rgba(10,12,18,0.95)";
+      ctx.lineWidth = BASE.wallThickness + 2;
+      ctx.beginPath();
+      ctx.arc(cx,cy,R,a1,a2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255,255,255,0.10)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx,cy,R,a1,a2);
+      ctx.stroke();
+    }
+  }
+
+  function drawBalls(){
+    ctx.fillStyle = "rgba(255,255,255,0.04)";
+    ctx.fillRect(0, H-70, W, 70);
+
+    const iconR = BASE.ballRadius * BASE.flagIconScale;
+
+    for(const b of balls){
+      const alpha = (b.state==="alive") ? 1 : (b.state==="falling" ? 0.95 : 0.9);
+      drawFlagCircle(b.img, b.x, b.y, iconR, alpha);
+
+      if(b.state==="alive"){
+        ctx.font="10px system-ui";
+        ctx.textAlign="center";
+        ctx.textBaseline="middle";
+        ctx.fillStyle="rgba(233,238,252,0.70)";
+        ctx.fillText(b.iso2, b.x, b.y + iconR + 12);
+      }
+    }
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    drawBackground();
+    drawWall();
+    drawBalls();
+  }
+
+  // ====== LOOP ======
+  function loop(t){
+    if(!running) return;
+    const now = t || performance.now();
+    const dtMs = Math.min(32, Math.max(0, now - lastT));
+    lastT = now;
+
+    const target = 1000 / BASE.fpsCap;
+    if(dtMs >= target){
+      step(dtMs/1000);
+    }
+    draw();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function start(){
+    if(running) return;
+    running = true;
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+    lastT = performance.now();
+    rafId = requestAnimationFrame(loop);
+  }
+  function stop(){
+    running = false;
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+    if(rafId) cancelAnimationFrame(rafId);
+    rafId = null;
+    draw();
+  }
+  function reset(){
+    stop();
+    makeBalls();
+    draw();
+  }
+
+  // ====== UI ======
+  function buildModeList(){
+    modeList.innerHTML = "";
+    for(const m of MODES){
+      const div = document.createElement('div');
+      div.className = "modeItem";
+      div.dataset.id = m.id;
+      div.innerHTML = `
+        <div class="modeNum">${m.id}</div>
+        <div>
+          <p class="modeTitle">${m.name}</p>
+          <p class="modeDesc">${m.desc}</p>
+        </div>
+      `;
+      div.addEventListener('click', () => setMode(m.id));
+      modeList.appendChild(div);
+    }
+  }
+
+  spinBtn.addEventListener('click', spinWheel);
+
+  playBtn.addEventListener('click', () => {
+    arena.holeHalfWidthRad = degToRad(currentMode.holeAngleDeg);
+    modeOverlay.style.display = "none";
+    reset();
+    start();
+  });
+
+  restartSmall.addEventListener('click', () => {
+    winOverlay.style.display="none";
+    modeOverlay.style.display="flex";
+    drawWheel();
+  });
+
+  startBtn.addEventListener('click', start);
+  stopBtn.addEventListener('click', stop);
+
+  // ====== INIT ======
+  function init(){
+    resize();
+    recomputeArena();
+
+    buildModeList();
+    setMode(2); // classic default
+
+    makeBalls();
+    draw();
+    drawWheel();
+  }
+
+  window.addEventListener('resize', () => {
+    resize();
+    recomputeArena();
+    layoutStackTargets();
+    draw();
+    drawWheel();
+  });
+
+  init();
+})();
+</script>
+</body>
+</html>
